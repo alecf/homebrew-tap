@@ -2,7 +2,6 @@
 class Thicket < Formula
   desc "Deterministic complexity reports for TypeScript codebases"
   homepage "https://alecf.github.io/thicket/"
-  version "0.3.0"
   license "MIT"
 
   on_macos do

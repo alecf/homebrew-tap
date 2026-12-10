@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  formulae:
+    name: Style, audit and test formulae
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      # No third-party actions are used, so there is nothing to pin to a SHA:
+      # the checkout is plain git against the commit that triggered the run.
+      - name: Check out repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q .
+          git fetch --depth 1 \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            "${GITHUB_SHA}"
+          git checkout -q FETCH_HEAD
+
+      # Homebrew only audits and installs formulae that live in a tap, so link
+      # this checkout in as alecf/tap.
+      - name: Link checkout as the alecf/tap tap
+        run: |
+          tap_dir="$(brew --repository)/Library/Taps/alecf"
+          mkdir -p "${tap_dir}"
+          ln -s "${GITHUB_WORKSPACE}" "${tap_dir}/homebrew-tap"
+          brew tap
+
+      # Homebrew refuses to load formulae from untrusted taps. Trust only the
+      # formulae in this checkout, not the whole tap.
+      - name: Trust this repository's formulae
+        run: |
+          for f in Formula/*.rb; do
+            brew trust --formula "alecf/tap/$(basename "$f" .rb)"
+          done
+
+      - name: Style (rubocop)
+        run: brew style alecf/tap
+
+      - name: Audit
+        run: |
+          for f in Formula/*.rb; do
+            brew audit --strict --online "alecf/tap/$(basename "$f" .rb)"
+          done
+
+      - name: Install and test
+        run: |
+          for f in Formula/*.rb; do
+            name="alecf/tap/$(basename "$f" .rb)"
+            brew install "$name"
+            brew test "$name"
+          done
