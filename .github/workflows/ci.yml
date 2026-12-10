@@ -43,6 +43,14 @@ jobs:
           ln -s "${GITHUB_WORKSPACE}" "${tap_dir}/homebrew-tap"
           brew tap
 
+      # Homebrew refuses to load formulae from untrusted taps. Trust only the
+      # formulae in this checkout, not the whole tap.
+      - name: Trust this repository's formulae
+        run: |
+          for f in Formula/*.rb; do
+            brew trust --formula "alecf/tap/$(basename "$f" .rb)"
+          done
+
       - name: Style (rubocop)
         run: brew style alecf/tap
 
